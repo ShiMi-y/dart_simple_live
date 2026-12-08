@@ -236,7 +236,36 @@ class BiliBiliSite implements LiveSite {
   @override
   Future<LiveRoomDetail> getRoomDetail({required String roomId}) async {
     var roomInfo = await getRoomInfo(roomId: roomId);
-    var realRoomId = roomInfo["room_info"]["room_id"].toString();
+
+    // getInfoByRoom 有时会被风控（返回 code=-352 且 data 为空），
+    // 此时退回到不风控的 get_info + Master/info 组合，保证直播间能打开
+    Map roomData;
+    Map anchorBase;
+    if (roomInfo["room_info"] == null) {
+      var info = await HttpClient.instance.getJson(
+        "https://api.live.bilibili.com/room/v1/Room/get_info",
+        queryParameters: {"room_id": roomId},
+        header: await getHeader(),
+      );
+      roomData = asT<Map>(info["data"]) ?? {};
+      var uid = roomData["uid"];
+      Map masterInfo = {};
+      if (uid != null) {
+        try {
+          var master = await HttpClient.instance.getJson(
+            "https://api.live.bilibili.com/live_user/v1/Master/info",
+            queryParameters: {"uid": uid.toString()},
+            header: await getHeader(),
+          );
+          masterInfo = asT<Map>(asT<Map>(master["data"])?["info"]) ?? {};
+        } catch (_) {}
+      }
+      anchorBase = masterInfo;
+    } else {
+      roomData = roomInfo["room_info"];
+      anchorBase = asT<Map>(asT<Map>(roomInfo["anchor_info"])?["base_info"]) ?? {};
+    }
+    var realRoomId = roomData["room_id"].toString();
 
     const danmuInfoBaseUrl =
         "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo";
@@ -253,8 +282,7 @@ class BiliBiliSite implements LiveSite {
 
     //var buvid = await getBuvid();
     // 从 roomInfo 中提取 live_start_time
-    String? liveStartTime =
-        roomInfo["room_info"]?["live_start_time"]?.toString();
+    String? liveStartTime = roomData["live_start_time"]?.toString();
 
     // 计算开播时长并打印到控制台 (参考斗鱼的实现)
     if (liveStartTime != null &&
@@ -280,14 +308,16 @@ class BiliBiliSite implements LiveSite {
 
     return LiveRoomDetail(
       roomId: realRoomId,
-      title: roomInfo["room_info"]["title"].toString(),
-      cover: roomInfo["room_info"]["cover"].toString(),
-      userName: roomInfo["anchor_info"]["base_info"]["uname"].toString(),
-      userAvatar: "${roomInfo["anchor_info"]["base_info"]["face"]}@100w.jpg",
-      online: asT<int?>(roomInfo["room_info"]["online"]) ?? 0,
-      status: (asT<int?>(roomInfo["room_info"]["live_status"]) ?? 0) == 1,
+      title: (roomData["title"] ?? "").toString(),
+      cover: (roomData["cover"] ?? "").toString(),
+      userName: (anchorBase["uname"] ?? "未知主播").toString(),
+      userAvatar: anchorBase["face"] == null
+          ? ""
+          : "${anchorBase["face"]}@100w.jpg",
+      online: asT<int?>(roomData["online"]) ?? 0,
+      status: (asT<int?>(roomData["live_status"]) ?? 0) == 1,
       url: "https://live.bilibili.com/$roomId",
-      introduction: roomInfo["room_info"]["description"].toString(),
+      introduction: (roomData["description"] ?? "").toString(),
       notice: "",
       danmakuData: BiliBiliDanmakuArgs(
         roomId: int.tryParse(realRoomId) ?? 0,
