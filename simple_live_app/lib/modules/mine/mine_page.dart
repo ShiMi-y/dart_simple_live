@@ -8,6 +8,9 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/fork_version.dart';
+import 'package:simple_live_app/services/update_service.dart';
+import 'package:simple_live_app/widgets/update_dialog.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/signalr_service.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -141,6 +144,44 @@ class MinePage extends StatelessWidget {
               ),
               onTap: () {
                 showScUidEditor();
+              },
+            ),
+            Divider(
+              indent: 12,
+              endIndent: 12,
+              color: Colors.grey.withAlpha(25),
+            ),
+            ListTile(
+              leading: const Icon(Icons.system_update_alt),
+              title: const Text("检查更新"),
+              subtitle: const Text("从 GitHub 仓库获取最新版本"),
+              trailing: Obx(
+                () => UpdateService.instance.hasUpdate.value
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Get.theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          "有新版本",
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Get.theme.colorScheme.onPrimary,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        "build $kForkBuild",
+                        style: Get.textTheme.bodySmall,
+                      ),
+              ),
+              onTap: () {
+                showUpdateDialog();
+                UpdateService.instance.checkForUpdate();
               },
             ),
             Divider(
